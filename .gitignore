@@ -30,3 +30,8 @@ artifacts/*
 
 # Claude Code personal settings
 .claude/settings.local.json
+# Claude Code (local only)
+CLAUDE.md
+.claude/
+docs/LEARNING_LOG.md
+docs/learnings/

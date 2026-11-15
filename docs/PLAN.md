@@ -6,47 +6,48 @@ implementation code yourself; this is the roadmap you work through, not a build 
 ## How to use this plan
 
 The working model is defined in `CLAUDE.md` — read it first, it's the source of truth and
-isn't restated here. In short: concepts before code, you write the implementation, ask for
-hints in levels (concept → approach → pseudocode) when stuck, and bring code for review
-before ticking a phase's "done when". Boilerplate (Dockerfiles, CI YAML, config) only gets
-written for you on request, with every line explained.
+isn't restated here. In short: Samay architects, Claude builds. Per phase, the workflow is:
 
-Each phase section below has: **concepts** to learn first, **resources** (official docs
-preferred, at most two per concept), **tasks** as 1–3 hour checkboxes, the **done when**
-check from `docs/DESIGN.md` §11 plus the command that proves it, and project-specific
+1. **Design** — Samay briefs the design, or Claude asks up to 5 design questions
+   (options + trade-offs + recommendation) and waits for answers.
+2. **Plan** — Claude turns the approved design into an implementation plan (plan mode).
+3. **Approval** — Samay approves the plan before any code is written.
+4. **Implementation** — Claude writes the code, tests, and config; file changes are
+   shown before writing (manual approval mode).
+5. **Learnings entry** — Claude appends to `docs/learnings/<phase>.md`: each design
+   decision, alternatives considered, why, and what would change it; ends with 2-3
+   questions checking Samay's understanding.
+6. **Review** — Samay reviews the implementation.
+
+Each phase section below still has: **concepts** (background worth knowing),
+**resources**, **tasks** as 1-3 hour checkboxes, the **done when** check from
+`docs/DESIGN.md` §11 plus the command that proves it, and project-specific
 **pitfalls**.
 
 ## Milestones and cut line
 
-- **Milestone A — thin end-to-end (target: Nov 3).** One brand, rules-based charts, the
-  body + fit model, simple search, one web page. Goal: something real works, start to finish,
+- **Milestone A — thin end-to-end.** One brand, rules-based charts, the body + fit
+  model, simple search, one web page. Goal: something real works, start to finish,
   before deepening anything.
-- **Milestone B — deepening (target: Nov 11, priority order):**
+- **Milestone B — deepening (priority order):**
   1. Ollama normalization
   2. Auth
   3. H&M style model
   4. Learned ranker
   5. CI/CD + deploy
-- **Cut line.** Anything not finished by Nov 11 moves to Stretch below. Nothing already
-  working gets broken to make room for something new.
+- **Cut line.** Anything not finished by the target date (set separately) moves to
+  Stretch below. Nothing already working gets broken to make room for something new.
 
 ---
 
 ## Milestone A — Thin end-to-end
 
-### Phase 0 — Scaffold + database
+### Phase 0 — Scaffold + database — ✅ complete
 
-**Status (as of 2026-10-30 session)**
-- Done: migrations `0001_catalog.sql` and `0002_accounts.sql` applied; `tests/conftest.py`
-  fixtures; schema smoke test (3 passing: tables exist, `variant_measurements` view
-  exists, RLS enabled + signup trigger exists); `requirements.txt`.
-- Remaining: the cross-user RLS test in `tests/integration/test_rls.py` (in progress —
-  approach: single transaction, admin setup, `SET LOCAL ROLE authenticated` plus
-  `request.jwt.claims` to impersonate each user, a positive control read as user A, a
-  zero-rows read as user B, rollback for cleanup); `docker-compose.yml` stub.
-- Open decision: hosted vs. local Supabase for the deployed app — determines whether
-  `docker-compose.yml` needs its own `db` service or just `web`/`api` against a remote
-  instance.
+**Status:** complete. Migrations `0001_catalog.sql` and `0002_accounts.sql` applied;
+`tests/conftest.py` fixtures; schema smoke test passing (tables exist,
+`variant_measurements` view exists, RLS enabled + signup trigger exists);
+`requirements.txt`.
 
 **Concepts**
 - Migrations as versioned, repeatable schema changes — why not just edit tables by hand.
@@ -54,7 +55,6 @@ check from `docs/DESIGN.md` §11 plus the command that proves it, and project-sp
   regardless of which client is asking.
 - What `supabase start` actually boots (Postgres, GoTrue auth, PostgREST, Studio) via Docker.
 - pytest fixtures and test discovery.
-- Docker Compose: service definitions vs image builds.
 
 **Resources**
 - Supabase CLI local development docs (official).
@@ -62,7 +62,6 @@ check from `docs/DESIGN.md` §11 plus the command that proves it, and project-sp
 - pytest "Fixtures" docs (official).
 
 **Tasks**
-- [ ] Verify `supabase/config.toml`'s linked project ref is correct; run `supabase init` only if needed.
 - [x] Write migration `0001` — core catalog tables (brands, products, variants, size_charts,
   chart_measurements, variant_measurements) per `docs/DESIGN.md` §4.
 - [x] Write migration `0002` — accounts/style tables (profiles, owned_items,
@@ -72,14 +71,9 @@ check from `docs/DESIGN.md` §11 plus the command that proves it, and project-sp
   between tests.
 - [x] Write a smoke test asserting the schema exists (tables, the `variant_measurements`
   view, RLS enabled, the signup trigger).
-- [ ] Write a smoke test asserting an RLS policy actually blocks a cross-user read
-  (`tests/integration/test_rls.py`, in progress).
-- [ ] Write a minimal `docker-compose.yml` with `web` and `api` stubs (placeholder containers
-  are fine here — real builds are Milestone B's job).
 
-**Done when:** `supabase start`, migrations 0001 and 0002 apply, `pytest` passes, Docker
-Compose starts `web` and `api`.
-Command: `supabase start && supabase db reset && pytest && docker compose up -d web api && docker compose ps`
+**Done when:** `supabase start`, migrations 0001 and 0002 apply, schema smoke tests pass.
+Command: `supabase start && supabase db reset && pytest tests/integration/test_schema.py`
 
 **Pitfalls**
 - Docker Desktop must already be running before `supabase start`, or you get a confusing
@@ -88,6 +82,11 @@ Command: `supabase start && supabase db reset && pytest && docker compose up -d 
   disabling RLS.
 - Migrations apply in filename order; a typo in the numeric prefix silently reorders them.
 - `supabase db reset` wipes local data every time — never point it anywhere but local.
+
+> Moved out of Phase 0: the cross-user RLS test (already scaffolded at
+> `tests/integration/test_rls.py`) → **B.2 Auth**, since it's the same test B.2 already
+> calls for. The `docker-compose.yml` stub → **B.5 CI/CD + deploy**, which builds the real
+> file directly. The open "hosted vs. local Supabase" decision moves to B.5 too.
 
 ### Phase 1 — Crawl + classify (one brand)
 
@@ -349,7 +348,9 @@ Command: `python -m pipeline.classify.attributes --method llm --all-brands && py
 - [ ] Wire Supabase magic-link auth into the API (verify Bearer token, extract user id).
 - [ ] Replace the hardcoded demo persona with real profile/owned-items/style-preferences
   reads, scoped by RLS.
-- [ ] Write integration tests confirming one user cannot read another's profile/owned items.
+- [ ] Write integration tests confirming one user cannot read another's profile/owned items
+  (scaffold already exists at `tests/integration/test_rls.py` — setup/positive-control/
+  negative-control bodies are still TODO).
 - [ ] Keep the demo persona path alongside real auth (it's the recruiter/visitor flow in
   `docs/DESIGN.md` §1, not leftover scaffolding).
 
@@ -421,14 +422,17 @@ Command: `python -m models.ranker.train && python -m eval.run_all --suite rankin
 - Multi-stage Docker builds, and why `serving/` must stay LLM/PyTorch-free (onnxruntime+NumPy
   only) per `CLAUDE.md`.
 - Static frontend (Vercel) vs containerized API (Hugging Face Spaces) deployment models.
+- Hosted vs. local Supabase for the deployed app (deferred from Phase 0) — determines
+  whether `docker-compose.yml` needs its own `db` service or just `web`/`api` against a
+  remote instance.
 
 **Resources**
 - GitHub Actions official docs, "Quickstart".
 - Docker official docs, "Multi-stage builds".
 
 **Tasks**
-- [ ] Flesh out `docker-compose.yml` for real `web`/`api` builds (this is boilerplate — ask
-  for it per `CLAUDE.md`'s rule, with every line explained).
+- [ ] Decide hosted vs. local Supabase for deploy; write `docker-compose.yml` for real
+  `web`/`api` builds accordingly (no earlier stub exists — this is the first version).
 - [ ] Write `.github/workflows/ci.yml`: lint, type-check, pytest, integration tests against a
   local Supabase service container.
 - [ ] Build and run the serving image locally; confirm onnxruntime+NumPy only, no torch, no
