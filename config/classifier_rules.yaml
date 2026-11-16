@@ -1,0 +1,31 @@
+# Rules-based category/department classifier (docs/DESIGN.md §5 step 2).
+# Allowed values per docs/DESIGN.md §3. "other" is intentionally never assigned
+# here -- a product with no confident match is logged as unmatched, not guessed.
+#
+# Matching: for each bucket, a product matches if any `any_of` phrase is found
+# (case-insensitive substring) in any of `match_fields`, AND no `none_of` phrase
+# is found. A product is classified on an axis only if exactly one bucket on
+# that axis matches.
+
+match_fields: [title, product_type, tags]
+
+category_rules:
+  tshirt:
+    any_of: ["t-shirt", "tshirt", "tee"]
+  shirt:
+    any_of: ["shirt", "oxford", "button-down", "button down"]
+    none_of: ["t-shirt", "tshirt", "tee"]
+  pants:
+    any_of: ["pant", "trouser", "chino", "jean", "denim jean"]
+  shorts:
+    any_of: ["short"]
+
+department_rules:
+  unisex:
+    any_of: ["unisex"]
+  men:
+    any_of: ["men", "mens", "men's", "menswear"]
+    none_of: ["women", "womens", "women's"]
+  women:
+    any_of: ["women", "womens", "women's", "ladies"]
+    none_of: ["men's", "mens", "menswear"]

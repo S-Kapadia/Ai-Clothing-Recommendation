@@ -1,0 +1,3 @@
+# Slug -> Shopify store base URL. Hand-maintained; Phase 1 crawls whatever's
+# here ad hoc, not the partner's eventual 5-brand shortlist (see docs/PLAN.md B.0).
+brands: {}
