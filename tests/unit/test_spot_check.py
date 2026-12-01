@@ -64,6 +64,17 @@ def test_build_blind_rows_your_label_always_blank():
     assert all(row["your_label"] == "" for row in rows)
 
 
+def test_build_blind_rows_handles_list_tags_without_python_repr_leaking():
+    # Real bug: Shopify's /products.json returns tags as a JSON list for some
+    # stores (Taylor Stitch); str()'ing the list first produced garbage like
+    # "['a', 'b']" split on commas instead of the actual tag text.
+    sample = make_classified(1)
+    sample[0]["tags"] = ["chino-variant-oos", "MENS", "Category: Pants"]
+    rows = build_blind_rows(sample)
+    assert rows[0]["tags"] == "chino-variant-oos; MENS; Category: Pants"
+    assert "[" not in rows[0]["tags"] and "'" not in rows[0]["tags"]
+
+
 def test_score_computes_accuracy_and_appends_metrics(tmp_path):
     labels_file = tmp_path / "labels.csv"
     predictions_file = tmp_path / "predictions.jsonl"

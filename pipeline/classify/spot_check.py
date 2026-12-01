@@ -54,6 +54,15 @@ def sample_products(classified: list[dict], n: int, seed: int) -> list[dict]:
     return random.Random(seed).sample(classified, n)
 
 
+def _tag_list(tags) -> list[str]:
+    # Shopify's /products.json has returned tags as both a comma-separated
+    # string and a JSON list across stores -- str()'ing a list first would
+    # split its Python repr on commas instead of the tag text (real bug hit
+    # crawling Taylor Stitch, whose API returns a list).
+    raw = tags if isinstance(tags, list) else str(tags or "").split(",")
+    return [str(t).strip() for t in raw if str(t).strip()]
+
+
 def build_blind_rows(sample: list[dict]) -> list[dict]:
     rows = []
     for product in sample:
@@ -61,9 +70,7 @@ def build_blind_rows(sample: list[dict]) -> list[dict]:
             {
                 "title": product.get("title", ""),
                 "product_type": product.get("product_type", ""),
-                "tags": "; ".join(
-                    t.strip() for t in str(product.get("tags", "")).split(",") if t.strip()
-                ),
+                "tags": "; ".join(_tag_list(product.get("tags", ""))),
                 "description": short_description(product.get("body_html", "")),
                 "product_url": product.get("product_url", ""),
                 "your_label": "",

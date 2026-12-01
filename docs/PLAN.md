@@ -102,17 +102,26 @@ Command: `supabase start && supabase db reset && pytest tests/integration/test_s
 - Python `requests` — a plain `time.sleep`-based throttle is enough; no special library needed.
 
 **Tasks**
-- [ ] Pick one Shopify store with a public catalog to start (the partner's shortlist can wait).
-- [ ] Confirm `/products.json` is exposed and check `robots.txt`.
-- [ ] Write a crawler paginating `/products.json` at ≤1 req/sec with a descriptive User-Agent,
+- [x] Pick one Shopify store with a public catalog to start (the partner's shortlist can wait).
+  — Taylor Stitch (`taylor-stitch`), 2026-11-30.
+- [x] Confirm `/products.json` is exposed and check `robots.txt`.
+- [x] Write a crawler paginating `/products.json` at ≤1 req/sec with a descriptive User-Agent,
   writing raw JSON to `data/raw/`.
-- [ ] Write a rules-based classifier mapping each product to category + department
+- [x] Write a rules-based classifier mapping each product to category + department
   (title/tag keyword matching to start).
-- [ ] Sample 50 products, label them yourself, and write a script reporting accuracy to
-  `results/metrics.csv`.
+- [x] Sample 50 products, write a script reporting accuracy to `results/metrics.csv`
+  — blind CSV generated at `eval/classifier_spot_check/taylor-stitch.csv`, labeling and
+  scoring still pending (see below).
+
+**Status:** crawled (3,901 products, 16 pages) and classified (2,672/3,901 matched) against
+Taylor Stitch. Blind spot-check CSV generated. **Accuracy metric is pending your labels** —
+`your_label` column in `eval/classifier_spot_check/taylor-stitch.csv` is blank; run
+`python -m pipeline.classify.spot_check --brand taylor-stitch --mode score` once filled in.
+Full detail in `docs/learnings/phase-1-crawl-classify.md`.
 
 **Done when (partial — full check needs 5 brands, see Milestone B §B.0):** category and
 department accuracy on the 50-product spot check reported, for this one brand.
+**Pending labels** — crawl/classify/CSV generation done, scoring blocked on your hand-labeling.
 Command: `python -m pipeline.crawl.run --brand <slug> && python -m pipeline.classify.spot_check --brand <slug>`
 
 **Pitfalls**
@@ -150,6 +159,13 @@ Command: `python -m pipeline.classify.attributes --brand <slug> --method rules &
   replaces/compares against it.
 - A schema mismatch between rules and future LLM extraction runs turns the gold-set
   comparison into a reconciliation headache.
+- **Taylor Stitch's size chart is only on the product page HTML, not in `/products.json`'s
+  `body_html`** (confirmed 2026-11-30, see `docs/learnings/phase-1-crawl-classify.md`) — the
+  chart parser needs its own per-product-page fetch, Phase 1's crawl doesn't have this data.
+  Known quirks to handle: unicode fraction glyphs (¼, ⅜, ⅝, ⅞) not ASCII `1/4`; sleeve/length
+  measured from center back neck; variant labels `"M - 40"` vs. chart row keys `"40 – M"`
+  (opposite order, en dash) need normalizing to match; column schema differs by category
+  (shirts vs. pants have entirely different measurement columns).
 
 ### Phase 3 — Body + fit models
 

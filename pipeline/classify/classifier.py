@@ -25,18 +25,20 @@ class ClassificationResult:
     reason: str
 
 
-def _searchable_text(product: dict, field: str) -> str:
+def _searchable_text(product: dict, field: str, tag_noise: frozenset[str]) -> str:
     value = product.get(field, "")
-    if field == "tags" and isinstance(value, str):
+    if field == "tags":
         # Shopify's /products.json returns tags as a comma-separated string.
-        return ", ".join(part.strip() for part in value.split(","))
+        parts = value.split(",") if isinstance(value, str) else [str(v) for v in value]
+        parts = [p.strip() for p in parts if p.strip().lower() not in tag_noise]
+        return ", ".join(parts)
     if isinstance(value, list):
         return ", ".join(str(v) for v in value)
     return str(value or "")
 
 
-def _haystack(product: dict, match_fields: list[str]) -> str:
-    return " | ".join(_searchable_text(product, field) for field in match_fields).lower()
+def _haystack(product: dict, match_fields: list[str], tag_noise: frozenset[str] = frozenset()) -> str:
+    return " | ".join(_searchable_text(product, field, tag_noise) for field in match_fields).lower()
 
 
 def contains_phrase(haystack: str, phrase: str) -> bool:
@@ -66,7 +68,8 @@ def _matched_buckets(haystack: str, rules: dict) -> list[str]:
 
 
 def classify_product(product: dict, rules: dict) -> ClassificationResult:
-    haystack = _haystack(product, rules["match_fields"])
+    tag_noise = frozenset(t.lower() for t in rules.get("tag_noise", []))
+    haystack = _haystack(product, rules["match_fields"], tag_noise)
 
     category_matches = _matched_buckets(haystack, rules["category_rules"])
     if len(category_matches) == 0:

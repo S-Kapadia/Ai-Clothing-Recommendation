@@ -9,6 +9,14 @@
 
 match_fields: [title, product_type, tags]
 
+# Exact (case-insensitive) tag values dropped before matching -- Shopify-side
+# operational/inventory flags, not category signal. Taylor Stitch applies
+# "chino-variant-oos" to 3841/3901 crawled products regardless of garment type
+# (verified against the live crawl, 2026-11-30); left in, its literal "chino"
+# substring false-matches nearly everything into the pants bucket. Revisit if
+# a future brand's noise tags don't fit a short exact-match list like this.
+tag_noise: ["chino-variant-oos"]
+
 category_rules:
   tshirt:
     any_of: ["t-shirt", "tshirt", "tee"]
@@ -19,6 +27,10 @@ category_rules:
     any_of: ["pant", "trouser", "chino", "jean", "denim jean"]
   shorts:
     any_of: ["short"]
+    # "short" also appears as a sleeve-length descriptor ("Short Sleeves" tag,
+    # "Short Sleeve California" title) on shirts that aren't shorts at all --
+    # verified against the live crawl, 199 products hit this before the fix.
+    none_of: ["short sleeve", "short-sleeve", "short sleeves"]
 
 department_rules:
   unisex:

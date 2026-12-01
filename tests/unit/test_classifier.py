@@ -124,3 +124,30 @@ def test_load_rules_parses_yaml(tmp_path):
     rules_path.write_text(yaml.safe_dump(RULES), encoding="utf-8")
     loaded = load_rules(rules_path)
     assert loaded == RULES
+
+
+def test_tag_noise_is_stripped_before_matching():
+    # Real Taylor Stitch bug: "chino-variant-oos" is an inventory flag tag
+    # applied to nearly every product regardless of garment type; its literal
+    # "chino" substring must not false-match the shirt into "pants".
+    rules_with_noise = {**RULES, "tag_noise": ["chino-variant-oos"]}
+    result = classify_product(
+        product(title="Oxford Shirt", tags="men, chino-variant-oos"), rules_with_noise
+    )
+    assert result.category == "shirt"
+
+
+def test_short_sleeve_tag_does_not_match_shorts_category():
+    # Real Taylor Stitch bug: "Short Sleeves" is a sleeve-length tag, not a
+    # bottoms category -- "short" must not match it into the shorts bucket.
+    rules_with_none_of = {
+        **RULES,
+        "category_rules": {
+            **RULES["category_rules"],
+            "shorts": {"any_of": ["short"], "none_of": ["short sleeve", "short-sleeve", "short sleeves"]},
+        },
+    }
+    result = classify_product(
+        product(title="Short Sleeve California", tags="men, shirt, Short Sleeves"), rules_with_none_of
+    )
+    assert result.category == "shirt"
