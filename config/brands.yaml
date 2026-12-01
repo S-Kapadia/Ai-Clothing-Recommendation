@@ -1,5 +1,24 @@
-# Slug -> Shopify store base URL. Hand-maintained; Phase 1 crawls whatever's
-# here ad hoc, not the partner's eventual 5-brand shortlist (see docs/PLAN.md B.0).
+# Slug -> Shopify store base URL + optional per-brand classifier overrides.
+# Hand-maintained; Phase 1 crawls whatever's here ad hoc, not the partner's
+# eventual 5-brand shortlist (see docs/PLAN.md B.0).
+#
+# tag_prefix_noise / default_department live here, not in
+# config/classifier_rules.yaml, because they encode this brand's own tagging
+# conventions -- another brand's "Parent Category:" breadcrumbs or gender mix
+# won't look like this. See docs/learnings/phase-1-crawl-classify.md for why.
 brands:
   taylor-stitch:
     base_url: https://www.taylorstitch.com
+    # Taylor Stitch merchandising/navigation tag prefixes, not category truth:
+    # "Pants Fit: Shorts" false-matched "pants" on every actual shorts product;
+    # "Parent Category:mens-tees-sweaters" false-matched "tshirt" via its "tees"
+    # substring on a sweatpant. Prefix (not exact) match since the suffix varies
+    # per product. Verified against the live crawl, 2026-11-30.
+    tag_prefix_noise:
+      - "Pants Fit:"
+      - "Parent Category:"
+    # Applied only when a product has zero department tags at all (never when
+    # tags conflict) -- Taylor Stitch's live catalog is 2,670 men vs 2 women
+    # tagged out of 2,672 matched products, so an untagged/archived item is
+    # overwhelmingly likely menswear rather than an unresolvable guess.
+    default_department: men

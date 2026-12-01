@@ -25,20 +25,38 @@ class ClassificationResult:
     reason: str
 
 
-def _searchable_text(product: dict, field: str, tag_noise: frozenset[str]) -> str:
+def _searchable_text(
+    product: dict,
+    field: str,
+    tag_noise: frozenset[str],
+    tag_prefix_noise: tuple[str, ...] = (),
+) -> str:
     value = product.get(field, "")
     if field == "tags":
         # Shopify's /products.json returns tags as a comma-separated string.
         parts = value.split(",") if isinstance(value, str) else [str(v) for v in value]
-        parts = [p.strip() for p in parts if p.strip().lower() not in tag_noise]
+        parts = [
+            p.strip()
+            for p in parts
+            if p.strip()
+            and p.strip().lower() not in tag_noise
+            and not p.strip().lower().startswith(tag_prefix_noise)
+        ]
         return ", ".join(parts)
     if isinstance(value, list):
         return ", ".join(str(v) for v in value)
     return str(value or "")
 
 
-def _haystack(product: dict, match_fields: list[str], tag_noise: frozenset[str] = frozenset()) -> str:
-    return " | ".join(_searchable_text(product, field, tag_noise) for field in match_fields).lower()
+def _haystack(
+    product: dict,
+    match_fields: list[str],
+    tag_noise: frozenset[str] = frozenset(),
+    tag_prefix_noise: tuple[str, ...] = (),
+) -> str:
+    return " | ".join(
+        _searchable_text(product, field, tag_noise, tag_prefix_noise) for field in match_fields
+    ).lower()
 
 
 def contains_phrase(haystack: str, phrase: str) -> bool:
@@ -67,9 +85,11 @@ def _matched_buckets(haystack: str, rules: dict) -> list[str]:
     return matches
 
 
-def classify_product(product: dict, rules: dict) -> ClassificationResult:
+def classify_product(product: dict, rules: dict, brand_config: dict | None = None) -> ClassificationResult:
+    brand_config = brand_config or {}
     tag_noise = frozenset(t.lower() for t in rules.get("tag_noise", []))
-    haystack = _haystack(product, rules["match_fields"], tag_noise)
+    tag_prefix_noise = tuple(p.lower() for p in brand_config.get("tag_prefix_noise", []))
+    haystack = _haystack(product, rules["match_fields"], tag_noise, tag_prefix_noise)
 
     category_matches = _matched_buckets(haystack, rules["category_rules"])
     if len(category_matches) == 0:
@@ -79,6 +99,14 @@ def classify_product(product: dict, rules: dict) -> ClassificationResult:
 
     department_matches = _matched_buckets(haystack, rules["department_rules"])
     if len(department_matches) == 0:
+        # A default is a guess standing in for a missing signal, applied only
+        # when there's no department tag at all -- a real conflict (below)
+        # still goes unmatched rather than being silently resolved by it.
+        default_department = brand_config.get("default_department")
+        if default_department:
+            return ClassificationResult(
+                category_matches[0], default_department, True, f"matched_default_department:{default_department}"
+            )
         return ClassificationResult(None, None, False, "no_department_match")
     if len(department_matches) > 1:
         return ClassificationResult(
@@ -88,13 +116,22 @@ def classify_product(product: dict, rules: dict) -> ClassificationResult:
     return ClassificationResult(category_matches[0], department_matches[0], True, "matched")
 
 
-def classify_catalog(products: list[dict], rules: dict) -> tuple[list[dict], list[dict]]:
+def classify_catalog(
+    products: list[dict], rules: dict, brand_config: dict | None = None
+) -> tuple[list[dict], list[dict]]:
     classified = []
     unmatched = []
     for product in products:
-        result = classify_product(product, rules)
+        result = classify_product(product, rules, brand_config)
         if result.matched:
-            classified.append({**product, "category": result.category, "department": result.department})
+            classified.append(
+                {
+                    **product,
+                    "category": result.category,
+                    "department": result.department,
+                    "department_source": "default" if result.reason.startswith("matched_default_department") else "tag",
+                }
+            )
         else:
             unmatched.append(
                 {

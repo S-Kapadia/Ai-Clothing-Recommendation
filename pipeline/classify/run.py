@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from pipeline.classify.classifier import DEFAULT_RULES_PATH, classify_catalog, load_rules
-from pipeline.crawl.brands import load_brand_base_url
+from pipeline.crawl.brands import load_brand_base_url, load_brand_config
 
 DEFAULT_RAW_DIR = Path("data/raw")
 
@@ -45,7 +45,8 @@ def classify_brand(
 ) -> ClassifyRunResult:
     products = load_crawled_pages(brand, raw_dir)
     rules = load_rules(rules_path)
-    classified, unmatched = classify_catalog(products, rules)
+    brand_config = load_brand_config(brand)
+    classified, unmatched = classify_catalog(products, rules, brand_config)
 
     brand_dir = raw_dir / brand
     with (brand_dir / "classified.jsonl").open("w", encoding="utf-8") as f:
@@ -67,6 +68,10 @@ def print_summary(result: ClassifyRunResult) -> None:
     department_counts = Counter(p["department"] for p in result.classified)
     print("By category:", dict(category_counts))
     print("By department:", dict(department_counts))
+
+    defaulted = sum(1 for p in result.classified if p.get("department_source") == "default")
+    if defaulted:
+        print(f"Department defaulted (no tag signal, brand default applied): {defaulted}")
 
     if result.unmatched:
         reason_counts = Counter(p["reason"].split(":")[0] for p in result.unmatched)

@@ -126,6 +126,74 @@ def test_load_rules_parses_yaml(tmp_path):
     assert loaded == RULES
 
 
+def test_brand_tag_prefix_noise_fixes_pants_fit_false_match():
+    # Real Taylor Stitch bug: "Pants Fit: Shorts" is a fit/merchandising tag,
+    # not a category -- its "Pants" word false-matched every genuine shorts
+    # product into "pants" too, via conflicting_category. Brand-scoped because
+    # this is Taylor Stitch's own tag convention, not a global Shopify one.
+    brand_config = {"tag_prefix_noise": ["Pants Fit:"]}
+    result = classify_product(
+        product(title="Apres Short", tags="men, short, Pants Fit: Shorts"), RULES, brand_config
+    )
+    assert result.category == "shorts"
+
+
+def test_brand_tag_prefix_noise_fixes_parent_category_breadcrumb_false_match():
+    # Real Taylor Stitch bug: "Parent Category:mens-tees-sweaters" is a site
+    # navigation breadcrumb; its "tees" substring false-matched a genuine
+    # sweatpant into "tshirt" too, via conflicting_category.
+    brand_config = {"tag_prefix_noise": ["Parent Category:"]}
+    result = classify_product(
+        product(title="Weekend Pant", tags="men, pant, Parent Category:mens-tees-sweaters"),
+        RULES,
+        brand_config,
+    )
+    assert result.category == "pants"
+
+
+def test_tag_prefix_noise_without_brand_config_has_no_effect():
+    # No brand_config passed -> no prefixes stripped -> original conflict
+    # still reproduces. Guards against the fix becoming a global default.
+    result = classify_product(product(title="Apres Short", tags="men, short, Pants Fit: Shorts"), RULES)
+    assert not result.matched
+    assert result.reason.startswith("conflicting_category:")
+
+
+def test_default_department_applied_only_when_no_department_signal():
+    # Default stands in for a missing signal, not a disambiguator -- an
+    # archived product with zero department tags gets the brand default.
+    brand_config = {"default_department": "men"}
+    result = classify_product(product(title="Classic Tee", tags=""), RULES, brand_config)
+    assert result.matched
+    assert result.department == "men"
+    assert result.reason == "matched_default_department:men"
+
+
+def test_default_department_does_not_override_a_real_conflict():
+    # A genuine department conflict must stay unmatched, not get silently
+    # resolved by the default -- the default is for absence, not ambiguity.
+    brand_config = {"default_department": "men"}
+    result = classify_product(product(title="Classic Tee", tags="unisex, men"), RULES, brand_config)
+    assert not result.matched
+    assert result.reason.startswith("conflicting_department:")
+
+
+def test_default_department_absent_falls_back_to_no_department_match():
+    result = classify_product(product(title="Classic Tee", tags=""), RULES, brand_config=None)
+    assert not result.matched
+    assert result.reason == "no_department_match"
+
+
+def test_classify_catalog_tags_department_source_as_default_vs_tag():
+    products = [
+        product(title="Classic Tee", tags="men"),
+        product(title="Classic Tee", tags=""),
+    ]
+    classified, _ = classify_catalog(products, RULES, {"default_department": "men"})
+    sources = {p["department_source"] for p in classified}
+    assert sources == {"tag", "default"}
+
+
 def test_tag_noise_is_stripped_before_matching():
     # Real Taylor Stitch bug: "chino-variant-oos" is an inventory flag tag
     # applied to nearly every product regardless of garment type; its literal

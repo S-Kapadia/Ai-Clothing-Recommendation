@@ -15,6 +15,11 @@ match_fields: [title, product_type, tags]
 # (verified against the live crawl, 2026-11-30); left in, its literal "chino"
 # substring false-matches nearly everything into the pants bucket. Revisit if
 # a future brand's noise tags don't fit a short exact-match list like this.
+#
+# This stays global (one known Shopify convention) rather than brand-scoped.
+# Compare config/brands.yaml's per-brand tag_prefix_noise / default_department,
+# which encode Taylor Stitch's own tagging/merchandising conventions and would
+# be wrong to apply to a different brand's catalog.
 tag_noise: ["chino-variant-oos"]
 
 category_rules:

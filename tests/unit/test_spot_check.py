@@ -1,11 +1,14 @@
 import csv
 import json
+from types import SimpleNamespace
 
 import pytest
 
+import pipeline.classify.spot_check as spot_check
 from pipeline.classify.spot_check import (
     BLIND_COLUMNS,
     build_blind_rows,
+    refresh_predictions,
     sample_products,
     score,
     write_blind_csv,
@@ -103,6 +106,45 @@ def test_score_computes_accuracy_and_appends_metrics(tmp_path):
     assert float(category_row["value"]) == 1.0  # both url1 and url2 category guesses were right
     assert float(department_row["value"]) == 0.5  # url1 right, url2's "men" guess was wrong (label said women)
     assert "1 of 3 left your_label blank" in category_row["notes"]
+
+
+def test_refresh_predictions_keeps_same_urls_with_updated_predictions(tmp_path, monkeypatch):
+    predictions_file = tmp_path / "predictions.jsonl"
+    with predictions_file.open("w", encoding="utf-8") as f:
+        f.write(json.dumps({"product_url": "url1", "predicted_category": "pants", "predicted_department": "men"}) + "\n")
+        f.write(json.dumps({"product_url": "url2", "predicted_category": "shorts", "predicted_department": "men"}) + "\n")
+
+    # Simulates a rules fix that changes url1's category (e.g. the chino-variant-oos
+    # bug) without touching which 2 products were sampled.
+    monkeypatch.setattr(
+        spot_check,
+        "classify_brand",
+        lambda brand: SimpleNamespace(
+            classified=[
+                {"product_url": "url1", "category": "shirt", "department": "men"},
+                {"product_url": "url2", "category": "shorts", "department": "men"},
+                {"product_url": "url3", "category": "pants", "department": "men"},
+            ]
+        ),
+    )
+
+    refresh_predictions("example-brand", predictions_file=predictions_file)
+
+    with predictions_file.open(encoding="utf-8") as f:
+        rows = [json.loads(line) for line in f]
+    assert {r["product_url"] for r in rows} == {"url1", "url2"}
+    assert next(r for r in rows if r["product_url"] == "url1")["predicted_category"] == "shirt"
+
+
+def test_refresh_predictions_raises_if_a_sampled_product_no_longer_classifies(tmp_path, monkeypatch):
+    predictions_file = tmp_path / "predictions.jsonl"
+    with predictions_file.open("w", encoding="utf-8") as f:
+        f.write(json.dumps({"product_url": "url1", "predicted_category": "pants", "predicted_department": "men"}) + "\n")
+
+    monkeypatch.setattr(spot_check, "classify_brand", lambda brand: SimpleNamespace(classified=[]))
+
+    with pytest.raises(SystemExit):
+        refresh_predictions("example-brand", predictions_file=predictions_file)
 
 
 def test_score_raises_on_mismatched_product_urls(tmp_path):

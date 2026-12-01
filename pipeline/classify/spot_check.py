@@ -1,13 +1,18 @@
 """Blind spot-check labeling + scoring for the rules-based classifier.
 
 Usage:
-    python -m pipeline.classify.spot_check --brand <slug>              # generate
+    python -m pipeline.classify.spot_check --brand <slug>                        # generate
+    python -m pipeline.classify.spot_check --brand <slug> --mode refresh-predictions
     python -m pipeline.classify.spot_check --brand <slug> --mode score
 
 `generate` writes a blind CSV (no predicted category/department) for the human to
-label by hand, plus a separate predictions file the human never sees. `score` joins
-the two back together and appends accuracy to results/metrics.csv. Claude-authored
-code never writes to the `your_label` column -- that's the human's job.
+label by hand, plus a separate predictions file the human never sees. `refresh-predictions`
+re-runs classification and rewrites predictions for the *same* already-sampled
+product_urls (no resampling) -- use this after a classifier_rules.yaml/brands.yaml
+change, so scoring never runs against stale pre-fix predictions. `score` joins
+the labels and predictions files back together and appends accuracy to
+results/metrics.csv. Claude-authored code never writes to the `your_label`
+column -- that's the human's job.
 """
 
 import argparse
@@ -123,6 +128,33 @@ def generate(
     print(f"(Predictions withheld at {predictions_out}; score with --mode score once labeled.)")
 
 
+def refresh_predictions(
+    brand: str,
+    predictions_file: Path | None = None,
+) -> None:
+    """Re-classify and rewrite predictions for the already-sampled product_urls in
+    predictions_file, in the same order, without resampling or touching the labels
+    CSV. Use this after a classifier_rules.yaml/brands.yaml change so scoring never
+    runs against stale pre-fix predictions for rows you've already started labeling.
+    """
+    predictions_file = predictions_file or _predictions_path(brand)
+    sampled_urls = list(_read_predictions(predictions_file).keys())
+
+    result = classify_brand(brand)
+    classified_by_url = {p["product_url"]: p for p in result.classified}
+
+    missing = [url for url in sampled_urls if url not in classified_by_url]
+    if missing:
+        raise SystemExit(
+            f"{len(missing)} previously-sampled product(s) no longer classify at all under "
+            f"the updated rules -- investigate before refreshing predictions: {missing[:3]}..."
+        )
+
+    refreshed = [classified_by_url[url] for url in sampled_urls]
+    write_predictions_cache(refreshed, predictions_file)
+    print(f"Refreshed predictions for {len(refreshed)} already-sampled product(s) (same rows, no resample).")
+
+
 def _read_labels(path: Path) -> dict[str, str]:
     if not path.exists():
         raise SystemExit(f"Labels file not found: {path}. Run --mode generate first.")
@@ -201,7 +233,7 @@ def score(
 def main() -> None:
     parser = argparse.ArgumentParser(description="Blind spot-check labeling + scoring")
     parser.add_argument("--brand", required=True)
-    parser.add_argument("--mode", choices=["generate", "score"], default="generate")
+    parser.add_argument("--mode", choices=["generate", "refresh-predictions", "score"], default="generate")
     parser.add_argument("--sample-size", type=int, default=DEFAULT_SAMPLE_SIZE)
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     parser.add_argument("--labels-file", type=Path, default=None)
@@ -210,6 +242,8 @@ def main() -> None:
 
     if args.mode == "generate":
         generate(args.brand, args.sample_size, args.seed, args.labels_file, args.predictions_file)
+    elif args.mode == "refresh-predictions":
+        refresh_predictions(args.brand, args.predictions_file)
     else:
         score(args.brand, args.labels_file, args.predictions_file)
 
